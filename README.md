@@ -1,57 +1,115 @@
 # Spreadsheet to Documents
 
-Turns each row of a spreadsheet into its own PDF or Word document and downloads them all as a ZIP.
+Turn every row of a spreadsheet into its own PDF or Word document, then download them all in one ZIP file.
 
-> [!NOTE]
-> Your files stay on your computer. Everything runs in your browser, so nothing is uploaded, tracked or shared with third parties.
+[**Open the app**](https://pizzapup.github.io/spreadsheet-to-docs/)
 
-## Where to use it
+Your spreadsheet never leaves your computer. Everything happens in your web browser, and nothing is uploaded or tracked.
 
-| Option | How |
-| --- | --- |
-| Online | Open https://pizzapup.github.io/spreadsheet-to-docs/ |
-| On your computer | Download the [latest release](https://github.com/pizzapup/spreadsheet-to-docs/releases/latest) or clone the repo, then see [Run locally](#run-locally). |
+## What you get
 
-## How it works
+Each document lists one row of your spreadsheet, with each column's name followed by its value:
 
-| Step | What you do | Details |
+```
+First name
+Alex
+Last name
+Example
+Department
+Operations
+```
+
+You get one document for each row you include. You can leave out any rows you don't want.
+
+## How to use it
+
+**Choose a file.** Drop in a CSV or Excel (`.xlsx`) file
+
+<details>
+<summary>Tidy your data (optional)</summary>
+
+\*\* Your spreadsheet appears as a table you can edit.
+
+Data Operations:
+
+|  |  |  |
 | --- | --- | --- |
-| 1. Open | Choose a CSV or `.xlsx` file | It appears as an editable table. |
-| 2. Edit | Fix values, rename, reorder or hide columns, exclude rows | Optional cleanup: remove blanks, find and replace, trim spaces, format numbers, dates and phone numbers. |
-| 3. Name | Set file names from columns | For example `{Last name}-{First name}`. |
-| 4. Output | Pick PDF, `.docx`, or both | Other files can be added to the ZIP as-is. |
-| 5. Download | Get one ZIP | One document per row. |
+| Type | Edit directly in the cell. |  |
+| Trim Spaces | Remove extra spaces from text. |  |
+| Find & Replace | Find and replace text |  |
+| Handle Blanks | Determine how to handle cells that have empty, blank, or null values. | Fill blanks with specified value; Skip blanks (do not include in output) |
+| Dates | Standardize dates | options |
+| Numbers | Standardize numeric values (including currency and percentages) within a specific cell, a full column, or the entire dataset. |  |
+| Phone Numbers |  |  |
 
-> [!TIP]
-> `data/data.csv` is made-up sample data you can open to try the app. You can also export the edited data as CSV or XLSX.
+|  |  |  |
+| --- | --- | --- |
+| Edit History |  |  |
+| Undo, Redo, Revert |  |  |
+| Highlight Changes |  |  |
 
-## Supported files and limits
+|  |  |  |
+| --- | --- | --- |
+| Save |  |  |
+| File Naming |  |
+| Export file type |  |  |
+| ZIP file |  |  |
 
-- CSV: UTF-8, comma, tab or semicolon delimited.
-- Excel: `.xlsx` only. First worksheet, first row used as headers. Formulas are not recalculated. Legacy `.xls` is not supported.
-- PDFs use a built-in font, so some non-Western characters may not display.
-- Word output is plain paragraphs.
-- Very large files are limited by browser memory.
-- Not included: converting other document types, merging rows into one document.
+- **Fix cells.** Click any cell and type.
+- **Choose columns and rows.** Leave out columns or rows you don't want in the documents.
+- **Rename columns.** The column name becomes the label in each document.
+- **Clean up values.** Trim extra spaces, find and replace text, and fill in or skip blank cells.
+- **Standardize formats.** Make dates, phone numbers, numbers, currency and percentages look the same throughout a column.
+- **Undo mistakes.** Undo, redo, or revert everything from the History menu. Turn on **Highlight changes** to see what you've edited.
+- **Save your edits.** Export the cleaned-up data as CSV or XLSX.
+</details>
 
-## Data handling
+3. **Name the outputted files.** Build names from your columns, like `{Last name}-{First name}`.
+4. **Choose PDF and/or Word.** Click the file type next to the name to switch. Pick a layout and style below it.
+5. **Click Generate ZIP.** Your documents download together.
 
-The code makes no network calls with your data. The only `fetch` loads the bundled sample CSV from the same site. There's no cookie or browser storage use, no beacons, and no external URLs apart from XML namespaces. You can confirm this in `app.js` or in your browser's Network tab.
+## Tidying your data
 
-## Run locally
 
-There is nothing to install. Serve the folder with any static file server, for example:
+
+## Layout and style
+
+Choose how each name and value is arranged:
+
+- **Name, then value on the next line** (the default)
+- **Name, then value, with a blank line between**
+- **Name: value on one line**
+- **Values only**
+
+Then pick a style: **Plain**, **Bold names**, **Headings** or **Classic (Times)**. In Word files these use standard Word styles (Normal, Heading 2 and Strong), so you can restyle everything from Word's Styles gallery.
+
+## Naming your files
+
+Type `{` to insert a column into the file name. For example, `{Last name}-{First name}` makes `Example-Alex.pdf`.
+
+- Characters that aren't allowed in file names are replaced automatically.
+- If two files would get the same name, the app can add a number (`Smith`, `Smith-2`). You choose how.
+- Use `{number}` to number files in order.
+- Open the file name options (⚙) to change capitalization, shorten long names, or swap out spaces.
+
+You can also add other files, like a cover letter, to the ZIP.
+
+## Good to know
+
+- Works with CSV (comma, tab or semicolon separated) and Excel `.xlsx` files. Older `.xls` files aren't supported.
+- For Excel files, the first sheet is used and the first row must be your column headings. Formulas show their saved results.
+- PDFs use a standard built-in font, so some non-English characters may not appear.
+- Word documents contain plain text without special styling.
+- Very large spreadsheets may be slow, depending on your computer.
+
+## Run it yourself
+
+The app is plain HTML and JavaScript with nothing to install. From the project folder:
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Open http://localhost:8000. To run the tests (Node.js 20+):
+Then open http://localhost:8000. To run the tests (requires Node.js 20 or newer), use `npm test`.
 
-```sh
-npm test
-```
-
-## Deploy your own copy
-
-`.github/workflows/pages.yml` runs the tests and publishes to GitHub Pages on every push to `main`. In the repo settings, set Pages → Source to GitHub Actions.
+To host your own copy, push to `main`. The included workflow tests the app and publishes it to GitHub Pages. In your repository's Settings → Pages, set the source to GitHub Actions.

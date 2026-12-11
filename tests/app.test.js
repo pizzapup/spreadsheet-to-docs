@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classifyValue, columnInsights, conversionReport, detectColumnType, formatValue, parseDate, parseNumber, parsePhone, resolveSpec, similarValues, formatBool, parseBool } from "../format.js";
-import { DEFAULT_NAME_OPTIONS, blankRule, createXlsx, replaceValue, toCsv, filenameTokens, resolveFilename, assignFilenames, createPdf, createDocx, createZip, inspectFilenameTemplate, isBlank, parseCsv, sanitizeFilename } from "../app.js";
+import { DEFAULT_NAME_OPTIONS, blankRule, createXlsx, replaceValue, toCsv, filenameTokens, resolveFilename, assignFilenames, createPdf, createDocx, buildParagraphs, createZip, inspectFilenameTemplate, isBlank, parseCsv, sanitizeFilename } from "../app.js";
 
 test("parses CSV headers, quoted commas, escaped quotes, and line breaks", () => {
   const result = parseCsv('\uFEFFName,Description,Note\r\n"Lee, Sam","two\nlines","say ""hello"""\r\nMina,,done');
@@ -331,4 +331,29 @@ test("date columns return a timeline histogram", () => {
   assert.equal(info.dates.earliest, "2026-01-01");
   assert.equal(info.dates.latest, "2026-03-01");
   assert.equal(info.dates.bins.reduce((n, bin) => n + bin.count, 0), 4);
+});
+
+test("buildParagraphs supports each layout", () => {
+  const entries = [{ label: "Name", value: "Alex" }];
+  const text = (layout) => buildParagraphs(entries, layout).map((p) => p.runs.map((r) => r.text).join("|"));
+  assert.deepEqual(text("stacked"), ["Name", "Alex"]);
+  assert.deepEqual(text("spaced"), ["Name", "Alex", ""]);
+  assert.deepEqual(text("inline"), ["Name:|Alex"]);
+  assert.deepEqual(text("values"), ["Alex"]);
+});
+
+test("Word output defines Word styles and applies them per preset", () => {
+  const paragraphs = buildParagraphs([{ label: "Name", value: "Alex" }], "stacked");
+  const headings = new TextDecoder().decode(createDocx(paragraphs, "headings"));
+  assert.ok(headings.includes("word/styles.xml"));
+  assert.ok(headings.includes('<w:pStyle w:val="Heading2"/>'));
+  const bold = new TextDecoder().decode(createDocx(buildParagraphs([{ label: "Name", value: "Alex" }], "inline"), "bold"));
+  assert.ok(bold.includes('<w:rStyle w:val="Strong"/>'));
+  assert.ok(bold.includes("> Alex<"));
+});
+
+test("PDF output uses bold and serif fonts for styled presets", () => {
+  const pdf = new TextDecoder().decode(createPdf(buildParagraphs([{ label: "Name", value: "Alex" }], "inline"), "classic"));
+  assert.ok(pdf.includes("/Times-Bold"));
+  assert.ok(pdf.includes("/F2 12 Tf"));
 });

@@ -357,15 +357,73 @@ export function createXlsx(matrix) {
   return createZip(Object.entries(files).map(([name, text]) => ({ name, data: encoder.encode(text) })));
 }
 
-export function createDocx(lines) {
+export const LAYOUTS = [
+  { id: "stacked", label: "Name, then value on the next line" },
+  { id: "spaced", label: "Name, then value, with a blank line between" },
+  { id: "inline", label: "Name: value on one line" },
+  { id: "values", label: "Values only" },
+];
+
+export const STYLE_PRESETS = [
+  { id: "plain", label: "Plain", font: "sans", size: 11, labelBold: false, labelHeading: false },
+  { id: "bold", label: "Bold names", font: "sans", size: 11, labelBold: true, labelHeading: false },
+  { id: "headings", label: "Headings", font: "sans", size: 11, labelBold: true, labelHeading: true },
+  { id: "classic", label: "Classic (Times)", font: "serif", size: 12, labelBold: true, labelHeading: false },
+];
+
+function resolveStyle(style) {
+  return STYLE_PRESETS.find((preset) => preset.id === style) ?? STYLE_PRESETS[0];
+}
+
+// A document is a list of paragraphs; each has runs tagged "label" or "value".
+export function buildParagraphs(entries, layout = "stacked") {
+  const paragraphs = [];
+  for (const { label, value } of entries) {
+    if (layout === "values") {
+      paragraphs.push({ runs: [{ text: value, role: "value" }] });
+    } else if (layout === "inline") {
+      paragraphs.push({ runs: [{ text: `${label}:`, role: "label" }, { text: value, role: "value" }] });
+    } else {
+      paragraphs.push({ runs: [{ text: label, role: "label" }], heading: true });
+      paragraphs.push({ runs: [{ text: value, role: "value" }] });
+      if (layout === "spaced") paragraphs.push({ runs: [] });
+    }
+  }
+  return paragraphs;
+}
+
+function toParagraphs(content) {
+  return content.map((item) => (typeof item === "string" ? { runs: [{ text: item, role: "value" }] } : item));
+}
+
+export function createDocx(content, styleId = "plain") {
+  const style = resolveStyle(styleId);
   const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const paragraphs = lines
-    .map((line) => `<w:p><w:r><w:t xml:space="preserve">${xmlEscape(line)}</w:t></w:r></w:p>`)
-    .join("");
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const paragraphs = toParagraphs(content).map((paragraph) => {
+    const useHeading = style.labelHeading && paragraph.heading;
+    const runs = paragraph.runs.map((run, index) => {
+      const bold = !useHeading && style.labelBold && run.role === "label";
+      const text = index > 0 && run.text !== "" ? ` ${run.text}` : run.text;
+      if (text === "") return "";
+      return `<w:r>${bold ? '<w:rPr><w:rStyle w:val="Strong"/></w:rPr>' : ""}<w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r>`;
+    }).join("");
+    if (!runs) return "<w:p/>";
+    return `<w:p>${useHeading ? '<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>' : ""}${runs}</w:p>`;
+  }).join("");
+  const font = style.font === "serif" ? "Times New Roman" : "Calibri";
+  const size = style.size * 2;
+  const styles = `${head}<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>`
+    + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
+    + '<w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/></w:style>'
+    + `<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="0"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${size + 4}"/><w:szCs w:val="${size + 4}"/></w:rPr></w:style>`
+    + '<w:style w:type="character" w:styleId="Strong"><w:name w:val="Strong"/><w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="22"/><w:qFormat/><w:rPr><w:b/><w:bCs/></w:rPr></w:style></w:styles>';
   const files = {
-    "[Content_Types].xml": `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+    "[Content_Types].xml": `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`,
     "_rels/.rels": `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
-    "word/document.xml": `${head}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+    "word/_rels/document.xml.rels": `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    "word/styles.xml": styles,
+    "word/document.xml": `${head}<w:document ${ns}><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`,
   };
   const encoder = new TextEncoder();
   return createZip(Object.entries(files).map(([name, text]) => ({ name, data: encoder.encode(text) })));
@@ -572,53 +630,91 @@ export function sanitizeFilename(name, fallback, replacement = "_") {
   return safe || fallback;
 }
 
-export function createPdf(lines) {
-  const outputLines = [];
-  for (const line of lines) {
-    const words = String(line).split(/\s+/);
-    let current = "";
-    for (const word of words) {
-      if (word.length > 86) {
-        if (current) outputLines.push(current);
-        current = "";
-        for (let offset = 0; offset < word.length; offset += 86) {
-          const part = word.slice(offset, offset + 86);
-          if (part.length === 86) outputLines.push(part);
-          else current = part;
+export function createPdf(content, styleId = "plain") {
+  const style = resolveStyle(styleId);
+  const lines = [];
+  toParagraphs(content).forEach((paragraph, paragraphIndex) => {
+    const useHeading = style.labelHeading && paragraph.heading;
+    const size = useHeading ? style.size + 3 : style.size;
+    const lead = Math.round((size * 14) / 11);
+    const before = useHeading && paragraphIndex > 0 ? 6 : 0;
+    const maxChars = Math.floor((86 * 11) / size);
+    let segments = [];
+    let length = 0;
+    let produced = 0;
+    const flush = () => {
+      lines.push({ segments, size, lead, before: produced === 0 ? before : 0 });
+      produced += 1;
+      segments = [];
+      length = 0;
+    };
+    const append = (word, bold) => {
+      const text = length ? ` ${word}` : word;
+      const last = segments[segments.length - 1];
+      if (last && last.bold === bold) last.text += text;
+      else segments.push({ text, bold });
+      length += text.length;
+    };
+    for (const run of paragraph.runs) {
+      const bold = useHeading || (style.labelBold && run.role === "label");
+      for (const word of String(run.text).split(/\s+/).filter(Boolean)) {
+        if (word.length > maxChars) {
+          if (length) flush();
+          for (let offset = 0; offset < word.length; offset += maxChars) {
+            const part = word.slice(offset, offset + maxChars);
+            if (part.length === maxChars) {
+              segments = [{ text: part, bold }];
+              length = part.length;
+              flush();
+            } else {
+              append(part, bold);
+            }
+          }
+        } else {
+          if (length && length + word.length + 1 > maxChars) flush();
+          append(word, bold);
         }
-      } else if (current && current.length + word.length + 1 > 86) {
-        outputLines.push(current);
-        current = word;
-      } else {
-        current = current ? `${current} ${word}` : word;
       }
     }
-    outputLines.push(current);
-  }
+    if (length || produced === 0) flush();
+  });
 
   const pageLines = [];
-  for (let index = 0; index < outputLines.length; index += 50) {
-    pageLines.push(outputLines.slice(index, index + 50));
+  let cursor = 0;
+  for (const line of lines) {
+    const height = line.lead + line.before;
+    if (pageLines.length === 0 || cursor + height > 700) {
+      pageLines.push([]);
+      cursor = line.lead;
+    } else {
+      cursor += height;
+    }
+    pageLines[pageLines.length - 1].push({ ...line, y: 790 - (cursor - line.lead) });
   }
-  if (pageLines.length === 0) pageLines.push([""]);
+  if (pageLines.length === 0) pageLines.push([]);
+  const regular = style.font === "serif" ? "Times-Roman" : "Helvetica";
+  const boldFont = style.font === "serif" ? "Times-Bold" : "Helvetica-Bold";
   const objects = [];
-  const pageIds = pageLines.map((_, index) => 4 + index * 2);
+  const pageIds = pageLines.map((_, index) => 5 + index * 2);
   objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
   objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
-  objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  objects[3] = `<< /Type /Font /Subtype /Type1 /BaseFont /${regular} /Encoding /WinAnsiEncoding >>`;
+  objects[4] = `<< /Type /Font /Subtype /Type1 /BaseFont /${boldFont} /Encoding /WinAnsiEncoding >>`;
 
   pageLines.forEach((linesForPage, index) => {
     const pageId = pageIds[index];
     const contentId = pageId + 1;
-    const commands = ["BT", "/F1 11 Tf", "52 790 Td", "14 TL"];
-    for (const [lineIndex, line] of linesForPage.entries()) {
-      if (lineIndex > 0) commands.push("T*");
-      commands.push(`(${pdfString(line)}) Tj`);
+    const commands = ["BT"];
+    for (const line of linesForPage) {
+      commands.push(`1 0 0 1 52 ${Number(line.y.toFixed(2))} Tm`);
+      for (const segment of line.segments) {
+        commands.push(`/${segment.bold ? "F2" : "F1"} ${line.size} Tf`, `(${pdfString(segment.text)}) Tj`);
+      }
     }
     commands.push("ET");
-    const content = commands.join("\n");
-    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`;
-    objects[contentId] = `<< /Length ${content.length} >>\nstream\n${content}\nendstream`;
+    const stream = commands.join("\n");
+    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`;
+    objects[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
   });
 
   let pdf = "%PDF-1.4\n";
@@ -944,19 +1040,21 @@ function initializeApp() {
         document.querySelector("#zip-name").value.trim().replace(/\.zip$/i, ""),
         "Documents",
       );
+      const layout = document.querySelector("#doc-layout").value;
+      const docStyle = document.querySelector("#doc-style").value;
       const files = planned.map(({ row, index, base }) => {
-        const lines = selected.flatMap(({ source, label, blank }) => {
+        const entries = selected.flatMap(({ source, label, blank }) => {
           const value = String(row[source] ?? "");
           if (isBlank(value)) {
             if (blank.mode === "omit") return [];
-            if (blank.mode === "fill") return [`${label}: ${blank.value}`];
+            if (blank.mode === "fill") return [{ label, value: blank.value }];
           }
-          return [`${label}: ${formatValue(value, resolveSpec(formats, source, index))}`];
+          return [{ label, value: formatValue(value, resolveSpec(formats, source, index)) }];
         });
-        return { base, lines };
-      }).flatMap(({ base, lines }) => [
-        ...(outputKind !== "docx" ? [{ name: `${base}.pdf`, data: createPdf(lines) }] : []),
-        ...(outputKind !== "pdf" ? [{ name: `${base}.docx`, data: createDocx(lines) }] : []),
+        return { base, paragraphs: buildParagraphs(entries, layout) };
+      }).flatMap(({ base, paragraphs }) => [
+        ...(outputKind !== "docx" ? [{ name: `${base}.pdf`, data: createPdf(paragraphs, docStyle) }] : []),
+        ...(outputKind !== "pdf" ? [{ name: `${base}.docx`, data: createDocx(paragraphs, docStyle) }] : []),
       ]);
       if (files.length === 0) throw new Error("No rows are included. Check at least one row.");
       const taken = new Set(files.map(({ name }) => name.toLocaleLowerCase()));
@@ -1279,6 +1377,9 @@ function initializeApp() {
     control.addEventListener("input", updateFilenameGuidance);
     control.addEventListener("change", updateFilenameGuidance);
   });
+  for (const [selector, options] of [["#doc-layout", LAYOUTS], ["#doc-style", STYLE_PRESETS]]) {
+    document.querySelector(selector).replaceChildren(...options.map(({ id, label }) => new Option(label, id)));
+  }
   document.querySelector("#ext-toggle").addEventListener("click", (event) => {
     outputKind = { pdf: "docx", docx: "both", both: "pdf" }[outputKind];
     const label = { pdf: ".pdf", docx: ".docx", both: ".pdf + .docx" }[outputKind];
